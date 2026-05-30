@@ -24,7 +24,7 @@
       <span class="logo__text">Você Prefere?!</span>
     </div>
     <div class="topbar__right">
-      <button class="score greet" id="greet" title="Clique para trocar seu nick" hidden>
+      <button class="score greet" id="greet" title="Ver minhas respostas" hidden>
         <span class="score__emoji">👋</span>
         <span id="greetName"></span>
       </button>
@@ -78,7 +78,6 @@
     </section>
 
     <div class="controls" id="controls">
-      <button id="skipBtn" class="btn-ghost">😅 Pular essa</button>
       <button id="nextBtn" class="btn-primary" disabled>Próxima ➡️</button>
     </div>
 
@@ -102,6 +101,17 @@
       </label>
       <button class="btn-primary" id="saveQ">Adicionar ao baú 🎉</button>
       <p class="modal__msg" id="modalMsg"></p>
+    </div>
+  </div>
+
+  <!-- Modal: minhas respostas -->
+  <div class="modal" id="histModal" hidden>
+    <div class="modal__card modal__card--hist">
+      <button class="modal__close" id="closeHist" aria-label="Fechar">✕</button>
+      <h2>👋 <span id="histNick"></span></h2>
+      <p class="hist__sub" id="histCount"></p>
+      <div class="hist__list" id="histList"></div>
+      <button class="btn-ghost" id="changeNick">✏️ Trocar meu nick</button>
     </div>
   </div>
 

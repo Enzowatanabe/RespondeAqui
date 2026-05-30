@@ -388,6 +388,56 @@ body {
   pointer-events: none;
 }
 
+/* Modal: minhas respostas */
+.modal__card--hist { width: min(540px, 100%); text-align: left; }
+.modal__card--hist h2 { font-family: "Baloo 2", sans-serif; }
+.hist__sub { color: #6b6280; font-weight: 600; margin-bottom: 12px; }
+.hist__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 52vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+  padding-right: 4px;
+}
+.histitem {
+  background: #f6f3ff;
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+.histitem__tag {
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--bg2);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  margin-bottom: 8px;
+}
+.histitem__opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: #8b84a3;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-decoration: line-through;
+  font-size: .92rem;
+}
+.histitem__opt span { font-size: 1.2rem; }
+.histitem__opt--chosen {
+  background: linear-gradient(135deg, var(--a2), var(--bg2));
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  margin-bottom: 6px;
+}
+.hist__list:empty::after {
+  content: "Nada por aqui ainda 👻";
+  color: #8b84a3;
+}
+
 /* Saudação no topo */
 .greet {
   border: none;

@@ -210,6 +210,7 @@ const STORAGE_KEY = "vp_perguntas_custom";
 const VOTES_KEY = "vp_votes";
 const DAILY_KEY = "vp_daily";
 const NICK_KEY = "vp_nick";
+const HISTORY_KEY = "vp_history";
 const DAILY_LIMIT = 5; // respostas por usuário por dia
 
 // ===== Configuração da nuvem (Supabase) =====
@@ -280,7 +281,6 @@ const pctB = el('[data-role="pct-b"]');
 const optA = el(".option--a");
 const optB = el(".option--b");
 const nextBtn = el("#nextBtn");
-const skipBtn = el("#skipBtn");
 const hint = el("#hint");
 const streakEl = el("#streak");
 const qCountEl = el("#qCount");
@@ -297,6 +297,10 @@ const nickGate = el("#nickGate");
 const nickInput = el("#nickInput");
 const nickSave = el("#nickSave");
 const nickMsg = el("#nickMsg");
+const histModal = el("#histModal");
+const histNick = el("#histNick");
+const histCount = el("#histCount");
+const histList = el("#histList");
 let countdownTimer = null;
 
 // ===== Persistência =====
@@ -392,24 +396,50 @@ function tickCountdown() {
   countdownEl.textContent = `${h}:${m}:${s}`;
 }
 
-// ===== Embaralhar =====
-function shuffle(arr) {
+// ===== Perguntas do dia (iguais para todos) =====
+// Número estável que muda só uma vez por dia (ex: 20260530)
+function seedDoDia() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+// Gerador pseudoaleatório com semente (determinístico)
+function mulberry32(seed) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Embaralhamento determinístico usando o gerador com semente
+function shuffleSemente(arr, rand) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
 }
 
+// Seleciona DAILY_LIMIT perguntas do baú fixo, iguais para todos no mesmo dia
 function novaOrdem() {
-  ordem = shuffle(perguntas.map((_, i) => i));
-  cursor = 0;
+  const rand = mulberry32(seedDoDia());
+  const indicesBase = PERGUNTAS_BASE.map((_, i) => i);
+  ordem = shuffleSemente(indicesBase, rand).slice(0, DAILY_LIMIT);
+  // retoma na primeira pergunta ainda não respondida hoje
+  cursor = Math.min(respostasHoje, ordem.length);
 }
 
 // ===== Renderizar pergunta =====
 function render() {
-  if (cursor >= ordem.length) novaOrdem();
+  // Já respondeu as 5 do dia: mostra o bloqueio direto
+  if (limiteAtingido() || cursor >= ordem.length) {
+    entrarModoBloqueio();
+    return;
+  }
   const idx = ordem[cursor];
   const q = perguntas[idx];
 
@@ -418,7 +448,6 @@ function render() {
   optA.classList.remove("chosen", "locked");
   optB.classList.remove("chosen", "locked");
   nextBtn.disabled = true;
-  skipBtn.disabled = false;
   fillA.style.width = "0%";
   fillB.style.width = "0%";
   pctA.textContent = "";
@@ -431,9 +460,6 @@ function render() {
   emojiB.textContent = q.b.e;
   textA.textContent = q.a.t;
   textB.textContent = q.b.t;
-
-  // Se já bateu o limite do dia, mostra a tela de bloqueio
-  if (limiteAtingido()) entrarModoBloqueio();
 }
 
 // Mostra as barras/porcentagens reais, os nomes e a frase de maioria
@@ -502,6 +528,7 @@ async function responder(side) {
   const pa = Math.round((a / total) * 100);
   const pb = 100 - pa;
   mostrarResultado(pa, pb, side, nomesA, nomesB);
+  registrarHistorico(q, side, side === "a" ? pa : pb);
 
   streak += 1;
   streakEl.textContent = streak;
@@ -511,7 +538,6 @@ async function responder(side) {
 
   if (limiteAtingido()) {
     nextBtn.disabled = true;
-    skipBtn.disabled = true;
     setTimeout(entrarModoBloqueio, 1800);
   } else {
     nextBtn.disabled = false;
@@ -520,12 +546,8 @@ async function responder(side) {
   lancarConfete();
 }
 
-// ===== Próxima / Pular =====
+// ===== Próxima =====
 function proxima() {
-  cursor += 1;
-  render();
-}
-function pular() {
   cursor += 1;
   render();
 }
@@ -614,13 +636,68 @@ function salvarPergunta() {
   salvarCustom(nova);
   perguntas.push(nova);
   qCountEl.textContent = perguntas.length;
-  // insere logo depois da atual pra aparecer rápido
-  ordem.splice(cursor + 1, 0, perguntas.length - 1);
-  modalMsg.textContent = "Adicionada! Vai aparecer já já 🎉";
+  // Obs: as 5 perguntas do dia são fixas e iguais para todos, então a pergunta
+  // criada fica salva no baú, mas não entra na rotação diária.
+  modalMsg.textContent = "Salva no baú! 🎉 (as perguntas do dia são fixas pra todos)";
   modalMsg.className = "modal__msg ok";
   lancarConfete();
-  setTimeout(fecharModal, 900);
+  setTimeout(fecharModal, 1400);
 }
+
+// ===== Histórico de respostas (por nick) =====
+function lerHistoricoTudo() {
+  return JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
+}
+function lerMeuHistorico() {
+  const tudo = lerHistoricoTudo();
+  return tudo[nick] || [];
+}
+function registrarHistorico(q, side, pct) {
+  if (!nick) return;
+  const tudo = lerHistoricoTudo();
+  const lista = tudo[nick] || [];
+  lista.unshift({
+    ea: q.a.e, ta: q.a.t,
+    eb: q.b.e, tb: q.b.t,
+    side, pct, ts: Date.now(),
+  });
+  tudo[nick] = lista;
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(tudo));
+}
+
+function abrirHistorico() {
+  const lista = lerMeuHistorico();
+  histNick.textContent = nick;
+  histCount.textContent = lista.length === 0
+    ? "Você ainda não respondeu nenhuma pergunta 🤔"
+    : `${lista.length} pergunta${lista.length > 1 ? "s" : ""} respondida${lista.length > 1 ? "s" : ""}`;
+
+  histList.innerHTML = "";
+  lista.forEach((it) => {
+    const card = document.createElement("div");
+    card.className = "histitem";
+
+    const escolhida = document.createElement("div");
+    escolhida.className = "histitem__opt histitem__opt--chosen";
+    escolhida.innerHTML = `<span>${it.side === "a" ? it.ea : it.eb}</span> ${it.side === "a" ? it.ta : it.tb}`;
+
+    const outra = document.createElement("div");
+    outra.className = "histitem__opt";
+    outra.innerHTML = `<span>${it.side === "a" ? it.eb : it.ea}</span> ${it.side === "a" ? it.tb : it.ta}`;
+
+    const tag = document.createElement("div");
+    tag.className = "histitem__tag";
+    tag.textContent = "Você escolheu" + (typeof it.pct === "number" ? ` • ${it.pct}% concordam` : "");
+
+    card.appendChild(tag);
+    card.appendChild(escolhida);
+    card.appendChild(outra);
+    histList.appendChild(card);
+  });
+
+  histModal.hidden = false;
+}
+function fecharHistorico() { histModal.hidden = true; }
 
 // ===== Nickname =====
 function carregarNick() {
@@ -687,7 +764,6 @@ function iniciarJogo() {
 optA.addEventListener("click", () => responder("a"));
 optB.addEventListener("click", () => responder("b"));
 nextBtn.addEventListener("click", proxima);
-skipBtn.addEventListener("click", pular);
 el("#addBtn").addEventListener("click", abrirModal);
 el("#closeModal").addEventListener("click", fecharModal);
 el("#saveQ").addEventListener("click", salvarPergunta);
@@ -695,12 +771,16 @@ modal.addEventListener("click", (e) => { if (e.target === modal) fecharModal(); 
 
 nickSave.addEventListener("click", confirmarNick);
 nickInput.addEventListener("keydown", (e) => { if (e.key === "Enter") confirmarNick(); });
-greetEl.addEventListener("click", () => abrirNickGate(nick));
+greetEl.addEventListener("click", abrirHistorico);
+el("#closeHist").addEventListener("click", fecharHistorico);
+el("#changeNick").addEventListener("click", () => { fecharHistorico(); abrirNickGate(nick); });
+histModal.addEventListener("click", (e) => { if (e.target === histModal) fecharHistorico(); });
 
 document.addEventListener("keydown", (e) => {
   if (!nickGate.hidden) return; // tela de nick aberta: ignora atalhos do jogo
   if (e.key === "Escape" && !modal.hidden) fecharModal();
-  if (modal.hidden) {
+  if (e.key === "Escape" && !histModal.hidden) fecharHistorico();
+  if (modal.hidden && histModal.hidden) {
     if (e.key === "1" || e.key.toLowerCase() === "a") responder("a");
     if (e.key === "2" || e.key.toLowerCase() === "b") responder("b");
     if (e.key === "Enter" && !nextBtn.disabled) proxima();

@@ -2,7 +2,8 @@
 
 Site divertido de perguntas difíceis e constrangedoras no estilo "você prefere".
 
-- ~200 perguntas (modo zoeira + modo pesado), embaralhadas
+- ~200 perguntas (modo zoeira + modo pesado)
+- **5 perguntas do dia iguais para todos**: sorteadas de forma determinística pela data, então qualquer pessoa que abrir no mesmo dia vê exatamente as mesmas perguntas, na mesma ordem
 - **Nickname** salvo pra sempre: o site reconhece o usuário e mostra o nome de quem votou em cada pergunta
 - Placar com porcentagem **real e compartilhada** entre todos os usuários (via Supabase)
 - Limite de **5 respostas por dia** por usuário, com tela de bloqueio e contador regressivo
